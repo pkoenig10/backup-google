@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"io/fs"
@@ -35,9 +36,13 @@ func main() {
 		log.Fatalf("Error creating client: %v", err)
 	}
 
-	var paths []string
+	now := time.Now()
 
 	err = filepath.WalkDir(".", func(path string, info fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
 		if info.IsDir() {
 			return nil
 		}
@@ -46,29 +51,23 @@ func main() {
 			return nil
 		}
 
-		paths = append(paths, path)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			log.Printf("Error reading file: %v", err)
+			return nil
+		}
+
+		err = client.updateObject(path, data, now)
+		if err != nil {
+			log.Printf("Error updating object: %v", err)
+			return nil
+		}
 
 		return nil
 	})
 	if err != nil {
 		log.Fatalf("Error walking files: %v", err)
 		return
-	}
-
-	now := time.Now()
-
-	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			log.Printf("Error reading file: %v", err)
-			continue
-		}
-
-		err = client.updateObject(path, data, now)
-		if err != nil {
-			log.Printf("Error updating object: %v", err)
-			continue
-		}
 	}
 }
 
@@ -150,7 +149,7 @@ func (c *Client) updateObject(path string, data []byte, now time.Time) error {
 	object := c.client.Bucket(c.bucketName).Object(path)
 
 	attrs, err := object.Attrs(ctx)
-	if err != nil && err != storage.ErrObjectNotExist {
+	if err != nil && !errors.Is(err, storage.ErrObjectNotExist) {
 		return fmt.Errorf("error reading attributes for object '%v': %v", path, err)
 	}
 
