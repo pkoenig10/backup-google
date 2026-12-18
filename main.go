@@ -40,7 +40,7 @@ func main() {
 
 	err = filepath.WalkDir(".", func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			return nil
 		}
 
 		if info.IsDir() {
